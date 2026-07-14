@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>渋谷カフェマップ</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: "Helvetica Neue", Arial, "Hiragino Sans", sans-serif; }
+  #map { height: 100dvh; width: 100%; }
+
+  .leaflet-popup-content h3 { margin-bottom: 4px; font-size: 16px; }
+  .leaflet-popup-content p { margin: 2px 0; font-size: 13px; color: #555; }
+  .leaflet-popup-content .comment { margin-top: 6px; font-size: 14px; color: #333; }
+  .leaflet-popup-content .info-grid { margin-top: 6px; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 13px; }
+  .leaflet-popup-content .info-grid .label { color: #888; }
+  .leaflet-popup-content .info-grid .value { color: #333; }
+  .leaflet-popup-content .cafe-photo { width: 100%; max-height: 180px; object-fit: cover; border-radius: 6px; margin-top: 6px; }
+  .panel input[type="file"] { padding: 4px; margin-top: 4px; font-size: 13px; }
+  .panel .photo-preview { margin-top: 4px; }
+  .panel .photo-preview img { max-width: 100%; max-height: 120px; border-radius: 4px; }
+  .leaflet-popup-content .like-btn {
+    display: block; margin-top: 8px; padding: 4px 14px;
+    border: 1px solid #ddd; border-radius: 20px; background: #fff;
+    font-size: 14px; cursor: pointer;
+  }
+  .leaflet-popup-content .like-btn:hover { background: #fff5f5; }
+  .leaflet-popup-content hr { border: none; border-top: 1px solid #eee; margin: 8px 0; }
+  .leaflet-popup-content .comments-list { max-height: 140px; overflow-y: auto; margin-bottom: 6px; }
+  .leaflet-popup-content .comment-item { padding: 4px 0; border-bottom: 1px solid #f5f5f5; font-size: 13px; }
+  .leaflet-popup-content .comment-item strong { margin-right: 4px; }
+  .leaflet-popup-content .no-comments { color: #999; font-size: 12px; margin: 4px 0; }
+  .leaflet-popup-content .comment-form { display: flex; flex-direction: column; gap: 4px; }
+  .leaflet-popup-content .comment-input {
+    width: 100%; padding: 6px 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px;
+  }
+  .leaflet-popup-content .comment-submit-row { display: flex; gap: 4px; }
+  .leaflet-popup-content .comment-submit-row .comment-input { flex: 1; }
+  .leaflet-popup-content .comment-submit-btn {
+    padding: 6px 14px; background: #3498db; color: #fff;
+    border: none; border-radius: 4px; cursor: pointer; font-size: 13px; white-space: nowrap;
+  }
+  .leaflet-popup-content .comment-submit-btn:hover { background: #2980b9; }
+  .leaflet-popup-content .popup-actions { margin-top: 10px; display: flex; gap: 8px; }
+  .leaflet-popup-content .popup-actions button {
+    flex: 1; padding: 6px 0; border: none; border-radius: 4px;
+    font-size: 13px; cursor: pointer; font-weight: bold;
+  }
+  .leaflet-popup-content .popup-actions .btn-edit { background: #3498db; color: #fff; }
+  .leaflet-popup-content .popup-actions .btn-edit:hover { background: #2980b9; }
+  .leaflet-popup-content .popup-actions .btn-delete { background: #e74c3c; color: #fff; }
+  .leaflet-popup-content .popup-actions .btn-delete:hover { background: #c0392b; }
+
+  .toggle-btn {
+    position: fixed; z-index: 1000; top: 12px; right: 12px;
+    background: #fff; border: 2px solid rgba(0,0,0,0.2);
+    border-radius: 4px; padding: 8px 14px; font-size: 14px;
+    cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  }
+  .toggle-btn:hover { background: #f4f4f4; }
+
+  .panel {
+    position: fixed; z-index: 1000; top: 52px; right: 12px;
+    width: 300px; max-height: calc(100dvh - 68px); overflow-y: auto;
+    background: #fff; border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.2); padding: 20px;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+  .panel.hidden {
+    transform: translateX(320px); opacity: 0; pointer-events: none;
+  }
+  .panel h2 { font-size: 16px; margin-bottom: 14px; color: #333; }
+  .panel label { display: block; font-size: 13px; font-weight: bold; margin-top: 10px; color: #555; }
+  .panel label:first-of-type { margin-top: 0; }
+  .panel input, .panel textarea {
+    width: 100%; padding: 8px 10px; margin-top: 4px; font-size: 14px;
+    border: 1px solid #ccc; border-radius: 4px;
+  }
+  .panel textarea { resize: vertical; min-height: 50px; }
+  .panel select {
+    width: 100%; padding: 8px 10px; margin-top: 4px; font-size: 14px;
+    border: 1px solid #ccc; border-radius: 4px; background: #fff;
+  }
+  .panel .row { display: flex; gap: 10px; }
+  .panel .row > div { flex: 1; }
+  .panel .latlng-hint { font-size: 11px; color: #999; margin-top: 2px; }
+  .panel button[type="submit"] {
+    width: 100%; margin-top: 16px; padding: 10px;
+    background: #e74c3c; color: #fff; border: none; border-radius: 4px;
+    font-size: 15px; font-weight: bold; cursor: pointer;
+  }
+  .panel button[type="submit"]:hover { background: #c0392b; }
+  .panel .cancel-link {
+    display: block; text-align: center; margin-top: 8px;
+    font-size: 13px; color: #999; cursor: pointer; text-decoration: underline;
+  }
+  .panel .cancel-link:hover { color: #666; }
+  .panel .count { font-size: 12px; color: #999; margin-top: 12px; text-align: center; }
+
+  @media (max-width: 480px) {
+    .panel { width: calc(100% - 24px); right: 12px; }
+  }
+
+  .auth-panel {
+    position: fixed; z-index: 1000; top: 12px; left: 12px;
+    background: #fff; border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.2); padding: 8px 12px;
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 13px; max-width: calc(100% - 24px);
+  }
+  .auth-panel input {
+    padding: 5px 8px; font-size: 13px; border: 1px solid #ccc;
+    border-radius: 4px; width: 150px;
+  }
+  .auth-panel .auth-btn {
+    padding: 5px 12px; border: none; border-radius: 4px;
+    font-size: 13px; cursor: pointer; font-weight: bold;
+  }
+  .auth-panel .auth-btn-primary { background: #e74c3c; color: #fff; }
+  .auth-panel .auth-btn-primary:hover { background: #c0392b; }
+  .auth-panel .auth-btn-outline {
+    background: #fff; border: 1px solid #ccc; color: #555;
+  }
+  .auth-panel .auth-btn-outline:hover { background: #f5f5f5; }
+  .auth-panel .user-email { font-size: 13px; color: #555; margin-right: 4px; }
+  .hide { display: none !important; }
+  @media (max-width: 520px) {
+    .auth-panel input { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="authPanel" class="auth-panel">
+  <div id="authForm">
+    <input type="email" id="authEmail" placeholder="メールアドレス" />
+    <input type="password" id="authPassword" placeholder="パスワード" />
+    <button id="signUpBtn" class="auth-btn auth-btn-primary">新規登録</button>
+    <button id="loginBtn" class="auth-btn auth-btn-outline">ログイン</button>
+  </div>
+  <div id="authInfo" class="hide">
+    <span class="user-email" id="authEmailDisplay"></span>
+    <button id="logoutBtn" class="auth-btn auth-btn-outline">ログアウト</button>
+  </div>
+</div>
+<button class="toggle-btn" id="toggleBtn">＋ カフェを登録</button>
+<div class="panel hidden" id="panel">
+  <h2 id="panelTitle">新しいカフェを登録</h2>
+  <label>カフェ名</label>
+  <input type="text" id="name" placeholder="例：○○コーヒー" />
+  <label>住所</label>
+  <input type="text" id="address" placeholder="例：東京都渋谷区…" />
+  <div class="row">
+    <div>
+      <label>緯度</label>
+      <input type="number" id="lat" step="any" />
+      <div class="latlng-hint">地図クリックで自動入力</div>
+    </div>
+    <div>
+      <label>経度</label>
+      <input type="number" id="lng" step="any" />
+    </div>
+  </div>
+  <label>営業時間</label>
+  <input type="text" id="hours" placeholder="例：9:00〜18:00" />
+  <label>WiFi</label>
+  <select id="wifi">
+    <option value="">不明</option>
+    <option value="あり">あり</option>
+    <option value="なし">なし</option>
+  </select>
+  <label>電源</label>
+  <select id="power">
+    <option value="">不明</option>
+    <option value="あり">あり</option>
+    <option value="なし">なし</option>
+  </select>
+  <label>駐車場</label>
+  <select id="parking">
+    <option value="">不明</option>
+    <option value="あり">あり</option>
+    <option value="なし">なし</option>
+  </select>
+  <label>一言コメント</label>
+  <textarea id="comment" placeholder="おすすめポイントなど"></textarea>
+  <label>写真</label>
+  <input type="file" id="photo" accept="image/*" />
+  <div id="photoPreview" class="photo-preview hide"></div>
+  <button type="submit" id="submitBtn">登録する</button>
+  <span class="cancel-link hidden" id="cancelLink">キャンセル</span>
+  <div class="count" id="count"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const supabase = createClient(
+  'https://mtxvjqvrgasrnucbiepi.supabase.co',
+  'sb_publishable_sW7Fn-qjarK49vMLjMOtdw_m0K5zMBa'
+);
+
+const sampleCafes = [
+  { name: "STREAMER COFFEE COMPANY 渋谷店", lat: 35.6586, lng: 139.7018, address: "東京都渋谷区渋谷1-20-28", comment: "本格的なマイクロロースタリーコーヒーが楽しめる", hours: "8:00〜19:00", wifi: "あり", power: "あり", parking: null, like_count: 0, photo_url: null, user_id: null },
+  { name: "ABOUT LIFE COFFEE BREWERS 渋谷", lat: 35.6618, lng: 139.6980, address: "東京都渋谷区道玄坂1-19-8", comment: "自家焙煎のスペシャルティコーヒーが人気", hours: "9:00〜18:00", wifi: "あり", power: null, parking: null, like_count: 0, photo_url: null, user_id: null },
+  { name: "FUGLEN TOKYO", lat: 35.6629, lng: 139.6950, address: "東京都渋谷区富ヶ谷1-16-11", comment: "北欧風の落ち着いた空間で極上のコーヒーを", hours: "10:00〜22:00", wifi: "あり", power: "あり", parking: null, like_count: 0, photo_url: null, user_id: null },
+  { name: "LATTEST 渋谷店", lat: 35.6599, lng: 139.7005, address: "東京都渋谷区渋谷2-10-15", comment: "ラテアートが美しいインスタ映えカフェ", hours: "9:00〜20:00", wifi: "あり", power: "なし", parking: null, like_count: 0, photo_url: null, user_id: null },
+  { name: "カフェ マメヒコ 渋谷", lat: 35.6560, lng: 139.6972, address: "東京都渋谷区桜丘町4-8", comment: "レトロな雰囲気の隠れ家的カフェ", hours: "11:00〜23:00", wifi: "なし", power: null, parking: null, like_count: 0, photo_url: null, user_id: null }
+];
+
+let cafes = [];
+let editingId = null;
+let activePopupCafeId = null;
+let activePopupMarker = null;
+let isLoggedIn = false;
+let currentUserId = null;
+
+const map = L.map("map", { zoomControl: true }).setView([35.6595, 139.7000], 15);
+
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  maxZoom: 19
+}).addTo(map);
+
+const defaultIcon = L.icon({
+  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
+  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
+  iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+});
+
+function escapeHtml(str) {
+  const d = document.createElement("div");
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+function buildPopupContent(cafe, comments, likeCount, loggedIn, uid) {
+  const val = v => v ?? "不明";
+  const commentsHtml = comments.map(c =>
+    `<div class="comment-item"><strong>${escapeHtml(c.nickname)}</strong>${escapeHtml(c.text)}</div>`
+  ).join("");
+  const isOwner = loggedIn && cafe.user_id && cafe.user_id === uid;
+  return `
+    <h3>${cafe.name}</h3>
+    <p>${cafe.address}</p>
+    <div class="info-grid">
+      <span class="label">営業時間</span><span class="value">${cafe.hours || "未設定"}</span>
+      <span class="label">WiFi</span><span class="value">${val(cafe.wifi)}</span>
+      <span class="label">電源</span><span class="value">${val(cafe.power)}</span>
+      <span class="label">駐車場</span><span class="value">${val(cafe.parking)}</span>
+    </div>
+    ${cafe.photo_url ? `<img class="cafe-photo" src="${escapeHtml(cafe.photo_url)}" alt="${escapeHtml(cafe.name)}" />` : ''}
+    <p class="comment">${cafe.comment}</p>
+    ${loggedIn ? `<button class="like-btn" onclick="likeActiveCafe()">👍 ${likeCount}</button>` : ''}
+    <div class="comments-list">
+      ${commentsHtml || '<p class="no-comments">コメントはまだありません</p>'}
+    </div>
+    ${loggedIn ? `
+    <hr />
+    <div class="comment-form">
+      <input class="comment-input" id="popup-nickname" placeholder="ニックネーム" />
+      <div class="comment-submit-row">
+        <input class="comment-input" id="popup-text" placeholder="コメントを入力" />
+        <button class="comment-submit-btn" onclick="submitActiveComment()">送信</button>
+      </div>
+    </div>` : ''}
+    ${isOwner ? `
+    <div class="popup-actions">
+      <button class="btn-edit" onclick="editCafe(${cafe.id})">編集</button>
+      <button class="btn-delete" onclick="deleteCafe(${cafe.id})">削除</button>
+    </div>` : ''}
+  `;
+}
+
+function renderMarkers() {
+  map.eachLayer(l => { if (l instanceof L.Marker) map.removeLayer(l); });
+  cafes.forEach(cafe => {
+    const marker = L.marker([cafe.lat, cafe.lng], { icon: defaultIcon }).addTo(map);
+    marker.on("click", () => openPopup(marker, cafe));
+  });
+}
+
+async function openPopup(marker, cafe) {
+  map.closePopup();
+  const [commentsRes, cafeRes] = await Promise.all([
+    supabase.from("comments").select("*").eq("cafe_id", cafe.id).order("created_at", { ascending: false }),
+    supabase.from("cafes").select("like_count").eq("id", cafe.id).single()
+  ]);
+  const comments = commentsRes.data || [];
+  const likeCount = cafeRes.data?.like_count ?? 0;
+  const content = buildPopupContent(cafe, comments, likeCount, isLoggedIn, currentUserId);
+  marker.unbindPopup().bindPopup(content, { maxWidth: 340 }).openPopup();
+  activePopupCafeId = cafe.id;
+  activePopupMarker = marker;
+}
+
+map.on("popupclose", () => {
+  activePopupCafeId = null;
+  activePopupMarker = null;
+});
+
+function updateCount() {
+  document.getElementById("count").textContent = `登録カフェ数: ${cafes.length}`;
+}
+
+function clearForm() {
+  document.getElementById("name").value = "";
+  document.getElementById("address").value = "";
+  document.getElementById("lat").value = "";
+  document.getElementById("lng").value = "";
+  document.getElementById("comment").value = "";
+  document.getElementById("hours").value = "";
+  document.getElementById("wifi").value = "";
+  document.getElementById("power").value = "";
+  document.getElementById("parking").value = "";
+  document.getElementById("photo").value = "";
+  document.getElementById("photoPreview").innerHTML = "";
+  document.getElementById("photoPreview").classList.add("hide");
+}
+
+function setForm(cafe) {
+  document.getElementById("name").value = cafe.name;
+  document.getElementById("address").value = cafe.address;
+  document.getElementById("lat").value = cafe.lat;
+  document.getElementById("lng").value = cafe.lng;
+  document.getElementById("comment").value = cafe.comment;
+  document.getElementById("hours").value = cafe.hours || "";
+  document.getElementById("wifi").value = cafe.wifi ?? "";
+  document.getElementById("power").value = cafe.power ?? "";
+  document.getElementById("parking").value = cafe.parking ?? "";
+  document.getElementById("photo").value = "";
+  const preview = document.getElementById("photoPreview");
+  if (cafe.photo_url) {
+    preview.innerHTML = `<img src="${escapeHtml(cafe.photo_url)}" alt="現在の写真" />`;
+    preview.classList.remove("hide");
+  } else {
+    preview.innerHTML = "";
+    preview.classList.add("hide");
+  }
+}
+
+function cancelEditing() {
+  editingId = null;
+  document.getElementById("panelTitle").textContent = "新しいカフェを登録";
+  document.getElementById("submitBtn").textContent = "登録する";
+  document.getElementById("cancelLink").classList.add("hidden");
+  clearForm();
+}
+
+function updateAuthUI(session) {
+  const authed = !!session;
+  isLoggedIn = authed;
+  currentUserId = session?.user?.id || null;
+  document.getElementById("authForm").classList.toggle("hide", authed);
+  document.getElementById("authInfo").classList.toggle("hide", !authed);
+  document.getElementById("toggleBtn").classList.toggle("hide", !authed);
+  if (session) {
+    document.getElementById("authEmailDisplay").textContent = session.user.email;
+  }
+  if (!authed) {
+    document.getElementById("panel").classList.add("hidden");
+    cancelEditing();
+    map.closePopup();
+    renderMarkers();
+  }
+}
+
+async function initAuth() {
+  const { data: { session } } = await supabase.auth.getSession();
+  updateAuthUI(session);
+}
+
+supabase.auth.onAuthStateChange((_event, session) => {
+  updateAuthUI(session);
+});
+
+async function loadAndRender() {
+  const { data, error } = await supabase.from("cafes").select("*");
+  if (error) { console.error(error); return; }
+  if (data.length === 0) {
+    const { data: inserted } = await supabase.from("cafes").insert(sampleCafes).select();
+    cafes = inserted || [];
+  } else {
+    cafes = data;
+  }
+  renderMarkers();
+  updateCount();
+}
+
+async function uploadPhoto(file, cafeId) {
+  const ext = file.name.split(".").pop();
+  const path = `${cafeId}/${Date.now()}.${ext}`;
+  const { error } = await supabase.storage.from("cafe-photos").upload(path, file);
+  if (error) throw error;
+  const { data: { publicUrl } } = supabase.storage.from("cafe-photos").getPublicUrl(path);
+  return publicUrl;
+}
+
+window.editCafe = function (id) {
+  const cafe = cafes.find(c => c.id === id);
+  if (!cafe || cafe.user_id !== currentUserId) return;
+  editingId = id;
+  setForm(cafe);
+  document.getElementById("panelTitle").textContent = "カフェを編集";
+  document.getElementById("submitBtn").textContent = "更新する";
+  document.getElementById("cancelLink").classList.remove("hidden");
+  document.getElementById("panel").classList.remove("hidden");
+  map.closePopup();
+};
+
+window.deleteCafe = async function (id) {
+  const cafe = cafes.find(c => c.id === id);
+  if (!cafe || cafe.user_id !== currentUserId) return;
+  if (!confirm("このカフェを削除してもよろしいですか？")) return;
+  if (cafe?.photo_url) {
+    const path = cafe.photo_url.split("/cafe-photos/")[1];
+    if (path) await supabase.storage.from("cafe-photos").remove([path]);
+  }
+  await supabase.from("comments").delete().eq("cafe_id", id);
+  const { error } = await supabase.from("cafes").delete().eq("id", id);
+  if (error) { console.error(error); return; }
+  cafes = cafes.filter(c => c.id !== id);
+  renderMarkers();
+  updateCount();
+};
+
+window.likeActiveCafe = async function () {
+  const cafeId = activePopupCafeId;
+  if (!cafeId || !activePopupMarker) return;
+  const { data } = await supabase.from("cafes").select("like_count").eq("id", cafeId).single();
+  await supabase.from("cafes").update({ like_count: (data?.like_count ?? 0) + 1 }).eq("id", cafeId);
+  const cafe = cafes.find(c => c.id === cafeId);
+  if (cafe) await openPopup(activePopupMarker, cafe);
+};
+
+window.submitActiveComment = async function () {
+  const cafeId = activePopupCafeId;
+  if (!cafeId || !activePopupMarker) return;
+  const nickname = document.getElementById("popup-nickname").value.trim();
+  const text = document.getElementById("popup-text").value.trim();
+  if (!nickname || !text) { alert("ニックネームとコメントを入力してください"); return; }
+  await supabase.from("comments").insert({ cafe_id: cafeId, nickname, text });
+  const cafe = cafes.find(c => c.id === cafeId);
+  if (cafe) await openPopup(activePopupMarker, cafe);
+};
+
+initAuth();
+loadAndRender();
+
+map.on("click", e => {
+  if (editingId === null) {
+    document.getElementById("lat").value = e.latlng.lat.toFixed(6);
+    document.getElementById("lng").value = e.latlng.lng.toFixed(6);
+  }
+});
+
+document.getElementById("signUpBtn").addEventListener("click", async () => {
+  const email = document.getElementById("authEmail").value.trim();
+  const password = document.getElementById("authPassword").value;
+  if (!email || !password) { alert("メールアドレスとパスワードを入力してください"); return; }
+  const { error } = await supabase.auth.signUp({ email, password });
+  if (error) { alert(error.message); return; }
+  document.getElementById("authEmail").value = "";
+  document.getElementById("authPassword").value = "";
+  alert("確認メールを送信しました。メールをご確認の上、ログインしてください。");
+});
+
+document.getElementById("loginBtn").addEventListener("click", async () => {
+  const email = document.getElementById("authEmail").value.trim();
+  const password = document.getElementById("authPassword").value;
+  if (!email || !password) { alert("メールアドレスとパスワードを入力してください"); return; }
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) { alert(error.message); return; }
+  document.getElementById("authEmail").value = "";
+  document.getElementById("authPassword").value = "";
+});
+
+document.getElementById("logoutBtn").addEventListener("click", async () => {
+  await supabase.auth.signOut();
+});
+
+document.getElementById("submitBtn").addEventListener("click", async () => {
+  const name = document.getElementById("name").value.trim();
+  const address = document.getElementById("address").value.trim();
+  const lat = parseFloat(document.getElementById("lat").value);
+  const lng = parseFloat(document.getElementById("lng").value);
+  const comment = document.getElementById("comment").value.trim();
+  const hours = document.getElementById("hours").value.trim();
+  const wifi = document.getElementById("wifi").value || null;
+  const power = document.getElementById("power").value || null;
+  const parking = document.getElementById("parking").value || null;
+
+  if (!name || !address || isNaN(lat) || isNaN(lng)) {
+    alert("カフェ名・住所・緯度・経度は必須です");
+    return;
+  }
+
+  const photoFile = document.getElementById("photo").files[0];
+
+  if (editingId !== null) {
+    let photoUrl = cafes.find(c => c.id === editingId)?.photo_url || null;
+    if (photoFile) {
+      try { photoUrl = await uploadPhoto(photoFile, editingId); }
+      catch (e) { console.error(e); alert("写真のアップロードに失敗しました"); return; }
+    }
+    const { error } = await supabase
+      .from("cafes")
+      .update({ name, address, lat, lng, comment, hours, wifi, power, parking, photo_url: photoUrl })
+      .eq("id", editingId);
+    if (error) { console.error(error); return; }
+    cancelEditing();
+  } else {
+    const { data: inserted, error: insertError } = await supabase
+      .from("cafes")
+      .insert({ name, address, lat, lng, comment, hours, wifi, power, parking, like_count: 0, photo_url: null, user_id: currentUserId })
+      .select();
+    if (insertError) { console.error(insertError); return; }
+    const newCafe = inserted[0];
+    if (photoFile) {
+      try {
+        const photoUrl = await uploadPhoto(photoFile, newCafe.id);
+        await supabase.from("cafes").update({ photo_url: photoUrl }).eq("id", newCafe.id);
+      } catch (e) { console.error(e); alert("写真のアップロードに失敗しました"); }
+    }
+    clearForm();
+  }
+
+  await loadAndRender();
+  document.getElementById("panel").classList.add("hidden");
+});
+
+document.getElementById("cancelLink").addEventListener("click", cancelEditing);
+
+document.getElementById("toggleBtn").addEventListener("click", () => {
+  cancelEditing();
+  document.getElementById("panel").classList.toggle("hidden");
+});
+</script>
+</body>
+</html>
